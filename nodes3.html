@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Complex Clickable Node Graph</title>
+  <style>
+    :root {
+      --accent: #63f3da;
+      --accent-glow: rgba(99, 243, 218, 0.9);
+      --line: #444;
+      --bg-inner: #222;
+      --bg-outer: #050505;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #02040a;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #eee;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Water ripple background */
+    .water-bg {
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.06) 0 10%, transparent 55%),
+        radial-gradient(circle at 80% 80%, rgba(255, 255, 255, 0.04) 0 12%, transparent 60%),
+        radial-gradient(circle at 30% 80%, rgba(0, 160, 255, 0.15) 0 15%, transparent 60%),
+        radial-gradient(circle at 80% 20%, rgba(0, 190, 255, 0.12) 0 15%, transparent 55%);
+      opacity: 0.4;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      animation: ripple 16s infinite alternate ease-in-out;
+    }
+
+    @keyframes ripple {
+      0% {
+        transform: scale(1) translate(0, 0);
+        filter: blur(0px);
+      }
+      50% {
+        transform: scale(1.05) translate(-8px, 6px);
+        filter: blur(1px);
+      }
+      100% {
+        transform: scale(1.08) translate(6px, -6px);
+        filter: blur(2px);
+      }
+    }
+
+    /* Color / hue change button */
+    .hue-btn {
+      position: fixed;
+      top: 14px;
+      right: 18px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(5, 5, 5, 0.7);
+      color: #eee;
+      cursor: pointer;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(10px);
+      z-index: 10;
+      transition: background 0.25s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .hue-btn span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .hue-btn:hover {
+      background: rgba(10, 10, 10, 0.9);
+      transform: translateY(-1px);
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.9);
+    }
+
+    .graph-container {
+      position: relative;
+      width: 650px;
+      height: 650px;
+      background: radial-gradient(circle at center, var(--bg-inner) 0, var(--bg-outer) 70%);
+      border-radius: 50%;
+      overflow: hidden;
+      transition: transform 0.4s ease, box-shadow 0.4s ease, background 0.4s ease;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Graph hover effect */
+    .graph-container:hover {
+      transform: scale(1.05);
+      box-shadow:
+        0 0 45px rgba(0, 0, 0, 1),
+        0 0 55px var(--accent-glow);
+    }
+
+    .graph-container:hover line {
+      stroke: #666;
+    }
+
+    .graph-container:hover .node {
+      opacity: 0.95;
+    }
+
+    /* Center node */
+    .center-node {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 24px var(--accent-glow);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      cursor: default;
+      user-select: none;
+      color: #02040a;
+    }
+
+    /* Nodes */
+    .node {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      background: rgba(10, 10, 10, 0.9);
+      display: block;
+      transform: translate(-50%, -50%);
+      text-decoration: none;
+      transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease,
+        background 0.2s ease,
+        border-color 0.2s ease,
+        opacity 0.3s ease;
+      opacity: 0.85;
+    }
+
+    /* sizes */
+    .node.level-1 {
+      width: 20px;
+      height: 20px;
+    }
+
+    .node.level-2 {
+      width: 16px;
+      height: 16px;
+    }
+
+    .node.level-3 {
+      width: 12px;
+      height: 12px;
+      border-width: 1.5px;
+    }
+
+    .node:hover {
+      transform: translate(-50%, -50%) scale(1.35);
+      box-shadow: 0 0 18px var(--accent-glow);
+      background: var(--accent);
+      border-color: #fefefe;
+    }
+
+    /* Tooltip */
+    .node::after {
+      content: attr(data-label);
+      position: absolute;
+      left: 50%;
+      top: -6px;
+      transform: translate(-50%, -100%);
+      padding: 3px 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.85);
+      color: #eee;
+      font-size: 10px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .node:hover::after {
+      opacity: 1;
+      transform: translate(-50%, -120%);
+    }
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    line {
+      stroke: var(--line);
+      stroke-width: 1;
+      stroke-linecap: round;
+      transition: stroke 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+  <div class="water-bg"></div>
+
+  <button class="hue-btn" id="hueButton">
+    <span></span> Change Hue
+  </button>
+
+  <div class="graph-container" id="graph">
+    <svg id="lines"></svg>
+    <div class="center-node">Hub</div>
+  </div>
+
+  <script>
+    // List of sites
+    const sites = [
+      { name: "YouTube", url: "https://www.youtube.com" },
+      { name: "Google", url: "https://www.google.com" },
+      { name: "GitHub", url: "https://github.com" },
+      { name: "Wikipedia", url: "https://www.wikipedia.org" },
+      { name: "Reddit", url: "https://www.reddit.com" },
+      { name: "X (Twitter)", url: "https://x.com" },
+      { name: "Stack Overflow", url: "https://stackoverflow.com" },
+      { name: "Instagram", url: "https://www.instagram.com" },
+      { name: "Netflix", url: "https://www.netflix.com" },
+      { name: "LinkedIn", url: "https://www.linkedin.com" },
+      { name: "Amazon", url: "https://www.amazon.com" },
+      { name: "Spotify", url: "https://www.spotify.com" },
+      { name: "Discord", url: "https://discord.com" },
+      { name: "Twitch", url: "https://www.twitch.tv" },
+      { name: "Gmail", url: "https://mail.google.com" },
+      { name: "Microsoft", url: "https://www.microsoft.com" },
+      { name: "Apple", url: "https://www.apple.com" },
+      { name: "Yahoo", url: "https://www.yahoo.com" },
+      { name: "Pinterest", url: "https://www.pinterest.com" },
+      { name: "Quora", url: "https://www.quora.com" },
+      { name: "Medium", url: "https://medium.com" },
+      { name: "Dev.to", url: "https://dev.to" },
+      { name: "Cloudflare", url: "https://www.cloudflare.com" },
+      { name: "OpenAI", url: "https://openai.com" }
+    ];
+
+    const container = document.getElementById("graph");
+    const svg = document.getElementById("lines");
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    const centerX = width / 2;
+    const centerY = height / 2;
+
+    // Color themes for hue button
+    const themes = [
+      {
+        accent: "#63f3da",
+        accentGlow: "rgba(99, 243, 218, 0.9)",
+        line: "#444",
+        bgInner: "#222",
+        bgOuter: "#050505"
+      },
+      {
+        accent: "#ff7bff",
+        accentGlow: "rgba(255, 123, 255, 0.9)",
+        line: "#554166",
+        bgInner: "#2b1634",
+        bgOuter: "#05020a"
+      },
+      {
+        accent: "#ffd76a",
+        accentGlow: "rgba(255, 215, 106, 0.9)",
+        line: "#66583c",
+        bgInner: "#3a2f18",
+        bgOuter: "#060303"
+      },
+      {
+        accent: "#7fb3ff",
+        accentGlow: "rgba(127, 179, 255, 0.9)",
+        line: "#3c4d66",
+        bgInner: "#1b2333",
+        bgOuter: "#020309"
+      }
+    ];
+
+    let currentTheme = 0;
+
+    function applyTheme(index) {
+      const theme = themes[index];
+      const root = document.documentElement;
+      root.style.setProperty("--accent", theme.accent);
+      root.style.setProperty("--accent-glow", theme.accentGlow);
+      root.style.setProperty("--line", theme.line);
+      root.style.setProperty("--bg-inner", theme.bgInner);
+      root.style.setProperty("--bg-outer", theme.bgOuter);
+    }
+
+    document.getElementById("hueButton").addEventListener("click", () => {
+      currentTheme = (currentTheme + 1) % themes.length;
+      applyTheme(currentTheme);
+    });
+
+    applyTheme(currentTheme); // initial
+
+    let siteIndex = 0;
+    function getNextSite() {
+      const site = sites[siteIndex % sites.length];
+      siteIndex++;
+      return site;
+    }
+
+    const BRANCH_COUNT = 9;
+    const BASE_RADIUS = 70;
+    const STEP = 45;
+
+    function createBranch(branchIndex) {
+      const angleBase = (2 * Math.PI * branchIndex) / BRANCH_COUNT;
+      const angleJitter = (Math.random() - 0.5) * 0.4;
+      const angle = angleBase + angleJitter;
+
+      const depth = 3 + Math.floor(Math.random() * 3); // 3–5 nodes
+      let prevX = centerX;
+      let prevY = centerY;
+
+      for (let level = 1; level <= depth; level++) {
+        const radial = BASE_RADIUS + STEP * level;
+        let x = centerX + radial * Math.cos(angle);
+        let y = centerY + radial * Math.sin(angle);
+
+        const wobble = 8;
+        x += (Math.random() - 0.5) * wobble;
+        y += (Math.random() - 0.5) * wobble;
+
+        const site = getNextSite();
+
+        const node = document.createElement("a");
+        node.className = "node level-" + level;
+        node.href = site.url;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+        node.dataset.label = site.name;
+        node.style.left = x + "px";
+        node.style.top = y + "px";
+
+        container.appendChild(node);
+        drawLine(prevX, prevY, x, y);
+
+        if (level >= 2 && Math.random() < 0.6) {
+          createSideBranch(x, y, angle, level);
+        }
+
+        prevX = x;
+        prevY = y;
+      }
+    }
+
+    function createSideBranch(originX, originY, mainAngle, level) {
+      const sideCount = Math.random() < 0.5 ? 1 : 2;
+      for (let i = 0; i < sideCount; i++) {
+        const offsetAngle =
+          mainAngle +
+          (Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.5);
+        const sideRadius = 25 + Math.random() * 25;
+
+        const x = originX + sideRadius * Math.cos(offsetAngle);
+        const y = originY + sideRadius * Math.sin(offsetAngle);
+
+        const site = getNextSite();
+        const node = document.createElement("a");
+        const sideLevel = Math.min(level + 1, 3);
+
+        node.className = "node level-" + sideLevel;
+        node.href = site.url;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+        node.dataset.label = site.name;
+        node.style.left = x + "px";
+        node.style.top = y + "px";
+
+        container.appendChild(node);
+        drawLine(originX, originY, x, y);
+      }
+    }
+
+    function drawLine(x1, y1, x2, y2) {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      svg.appendChild(line);
+    }
+
+    for (let i = 0; i < BRANCH_COUNT; i++) {
+      createBranch(i);
+    }
+  </script>
+</body>
+</html>

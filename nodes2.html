@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Complex Clickable Node Graph</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #0b0b0b;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #eee;
+    }
+
+    .graph-container {
+      position: relative;
+      width: 650px;
+      height: 650px;
+      background: radial-gradient(circle at center, #222 0, #050505 70%);
+      border-radius: 50%;
+      overflow: hidden;
+    }
+
+    /* Center node */
+    .center-node {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #63f3da;
+      box-shadow: 0 0 24px rgba(99, 243, 218, 0.8);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      cursor: default;
+      user-select: none;
+    }
+
+    /* Generic node style */
+    .node {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid #63f3da;
+      background: #151515;
+      display: block;
+      transform: translate(-50%, -50%);
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    /* Different sizes for variety */
+    .node.level-1 {
+      width: 20px;
+      height: 20px;
+    }
+    .node.level-2 {
+      width: 16px;
+      height: 16px;
+    }
+    .node.level-3 {
+      width: 12px;
+      height: 12px;
+      border-width: 1.5px;
+    }
+
+    .node:hover {
+      transform: translate(-50%, -50%) scale(1.3);
+      box-shadow: 0 0 16px rgba(99, 243, 218, 0.9);
+      background: #63f3da;
+    }
+
+    /* Tooltip */
+    .node::after {
+      content: attr(data-label);
+      position: absolute;
+      left: 50%;
+      top: -6px;
+      transform: translate(-50%, -100%);
+      padding: 3px 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.85);
+      color: #eee;
+      font-size: 10px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .node:hover::after {
+      opacity: 1;
+      transform: translate(-50%, -120%);
+    }
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    line {
+      stroke: #444;
+      stroke-width: 1;
+      stroke-linecap: round;
+    }
+  </style>
+</head>
+<body>
+  <div class="graph-container" id="graph">
+    <svg id="lines"></svg>
+    <div class="center-node">Hub</div>
+  </div>
+
+  <script>
+    // Big list of well-known sites
+    const sites = [
+      { name: "YouTube", url: "https://www.youtube.com" },
+      { name: "Google", url: "https://www.google.com" },
+      { name: "GitHub", url: "https://github.com" },
+      { name: "Wikipedia", url: "https://www.wikipedia.org" },
+      { name: "Reddit", url: "https://www.reddit.com" },
+      { name: "X (Twitter)", url: "https://x.com" },
+      { name: "Stack Overflow", url: "https://stackoverflow.com" },
+      { name: "Instagram", url: "https://www.instagram.com" },
+      { name: "Netflix", url: "https://www.netflix.com" },
+      { name: "LinkedIn", url: "https://www.linkedin.com" },
+      { name: "Amazon", url: "https://www.amazon.com" },
+      { name: "Spotify", url: "https://www.spotify.com" },
+      { name: "Discord", url: "https://discord.com" },
+      { name: "Twitch", url: "https://www.twitch.tv" },
+      { name: "Gmail", url: "https://mail.google.com" },
+      { name: "Microsoft", url: "https://www.microsoft.com" },
+      { name: "Apple", url: "https://www.apple.com" },
+      { name: "Yahoo", url: "https://www.yahoo.com" },
+      { name: "Pinterest", url: "https://www.pinterest.com" },
+      { name: "Quora", url: "https://www.quora.com" },
+      { name: "Medium", url: "https://medium.com" },
+      { name: "Dev.to", url: "https://dev.to" },
+      { name: "Cloudflare", url: "https://www.cloudflare.com" },
+      { name: "OpenAI", url: "https://openai.com" }
+    ];
+
+    const container = document.getElementById("graph");
+    const svg = document.getElementById("lines");
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    const centerX = width / 2;
+    const centerY = height / 2;
+
+    let siteIndex = 0;
+    function getNextSite() {
+      const site = sites[siteIndex % sites.length];
+      siteIndex++;
+      return site;
+    }
+
+    // Configuration to get a "spiky flower" like your picture
+    const BRANCH_COUNT = 9;
+    const BASE_RADIUS = 70;
+    const STEP = 45;
+
+    /**
+     * Create a chain of nodes radiating from the center.
+     * Optionally add a couple of side-branches for complexity.
+     */
+    function createBranch(branchIndex) {
+      const angleBase = (2 * Math.PI * branchIndex) / BRANCH_COUNT;
+      const angleJitter = (Math.random() - 0.5) * 0.4; // slight random bend
+      const angle = angleBase + angleJitter;
+
+      const depth = 3 + Math.floor(Math.random() * 3); // 3–5 nodes per branch
+      let prevX = centerX;
+      let prevY = centerY;
+
+      for (let level = 1; level <= depth; level++) {
+        const radial = BASE_RADIUS + STEP * level;
+        let x = centerX + radial * Math.cos(angle);
+        let y = centerY + radial * Math.sin(angle);
+
+        // tiny wobble so it's not perfectly straight
+        const wobble = 8;
+        x += (Math.random() - 0.5) * wobble;
+        y += (Math.random() - 0.5) * wobble;
+
+        const site = getNextSite();
+
+        const node = document.createElement("a");
+        node.className = "node level-" + level;
+        node.href = site.url;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+        node.dataset.label = site.name;
+        node.style.left = x + "px";
+        node.style.top = y + "px";
+
+        container.appendChild(node);
+
+        // main branch line: previous node -> this node
+        drawLine(prevX, prevY, x, y);
+
+        // sometimes add a side branch
+        if (level >= 2 && Math.random() < 0.6) {
+          createSideBranch(x, y, angle, level);
+        }
+
+        prevX = x;
+        prevY = y;
+      }
+    }
+
+    function createSideBranch(originX, originY, mainAngle, level) {
+      const sideCount = Math.random() < 0.5 ? 1 : 2; // one or two subnodes
+      for (let i = 0; i < sideCount; i++) {
+        const offsetAngle = mainAngle + (Math.random() > 0.5 ? 1 : -1) *
+          (0.5 + Math.random() * 0.5); // 30°–60° off
+        const sideRadius = 25 + Math.random() * 25;
+
+        const x = originX + sideRadius * Math.cos(offsetAngle);
+        const y = originY + sideRadius * Math.sin(offsetAngle);
+
+        const site = getNextSite();
+        const node = document.createElement("a");
+        const sideLevel = Math.min(level + 1, 3);
+
+        node.className = "node level-" + sideLevel;
+        node.href = site.url;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+        node.dataset.label = site.name;
+        node.style.left = x + "px";
+        node.style.top = y + "px";
+
+        container.appendChild(node);
+        drawLine(originX, originY, x, y);
+      }
+    }
+
+    function drawLine(x1, y1, x2, y2) {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      svg.appendChild(line);
+    }
+
+    // Build all branches
+    for (let i = 0; i < BRANCH_COUNT; i++) {
+      createBranch(i);
+    }
+  </script>
+</body>
+</html>
